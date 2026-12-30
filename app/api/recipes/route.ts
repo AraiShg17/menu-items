@@ -1,3 +1,5 @@
+import { checkQuota, validText } from "@/lib/limits";
+import { isUpload } from "@/lib/images";
 import { NextRequest, NextResponse } from "next/server";
 import {
   CreateRecipeRequest,
@@ -6,9 +8,9 @@ import {
   Recipe,
 } from "@/lib/types";
 import {
-  ensureStorage,
+  readRecipe,
   readAllRecipes,
-  writeAllRecipes,
+  createRecipe,
   deleteRecipe,
   updateRecipe,
 } from "@/lib/storage";
@@ -16,35 +18,39 @@ import { generateThumbnailSvg } from "@/lib/thumbnail";
 
 export const runtime = "nodejs";
 
-export async function GET() {
-  await ensureStorage();
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  const id = req.nextUrl.searchParams.get("id");
+  if (id !== null) {
+    const recipe = await readRecipe(id);
+    return recipe ? NextResponse.json({ recipe }) : NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+  }
   const recipes = await readAllRecipes();
   const res: ListRecipesResponse = { recipes };
   return NextResponse.json(res, { status: 200 });
 }
 
 export async function PUT(req: NextRequest) {
-  await ensureStorage();
   const body = await req.json();
   const { id, title, details, imageUrl } = body;
 
-  if (!id || !title?.trim() || !details?.trim()) {
+  if (!id || !validText(title, 300) || !validText(details, 20000) || (imageUrl && !isUpload(imageUrl))) {
     return NextResponse.json(
       { error: "id, title and details are required" },
       { status: 400 }
     );
   }
 
-  const recipes = await readAllRecipes();
-  const recipeIndex = recipes.findIndex((r) => r.id === id);
+  const recipe = await readRecipe(id);
 
-  if (recipeIndex === -1) {
+    if (!recipe) {
     return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
   }
 
   // レシピを更新
   const updatedRecipe = {
-    ...recipes[recipeIndex],
+    ...recipe,
     title: title.trim(),
     details: details.trim(),
   };
@@ -54,13 +60,16 @@ export async function PUT(req: NextRequest) {
     updatedRecipe.thumbnailPath = imageUrl;
   }
 
-  await updateRecipe(updatedRecipe);
+  await updateRecipe(id, {
+    title: updatedRecipe.title,
+    details: updatedRecipe.details,
+    ...(imageUrl ? { thumbnailPath: imageUrl } : {}),
+  });
 
   return NextResponse.json({ recipe: updatedRecipe }, { status: 200 });
 }
 
 export async function DELETE(req: NextRequest) {
-  await ensureStorage();
   const body = await req.json();
   const { id } = body;
 
@@ -69,8 +78,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   // レシピが存在するか確認
-  const recipes = await readAllRecipes();
-  const recipe = recipes.find((r) => r.id === id);
+  const recipe = await readRecipe(id);
 
   if (!recipe) {
     return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
@@ -83,19 +91,24 @@ export async function DELETE(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  await ensureStorage();
   const body = (await req.json()) as CreateRecipeRequest;
-  const title = (body.title ?? "").trim();
-  const details = (body.details ?? "").trim();
+  const title = body.title;
+  const details = body.details;
   const imageUrl = body.imageUrl;
-  const referenceImages = (body as any).referenceImages;
+  const referenceImages = body.referenceImages;
 
-  if (!title || !details) {
+  if (!validText(title, 300) || !validText(details, 20000) ||
+      (imageUrl && !isUpload(imageUrl)) ||
+      (referenceImages != null && (!Array.isArray(referenceImages) ||
+        referenceImages.length > 10 || !referenceImages.every(isUpload)))) {
     return NextResponse.json(
       { error: "title and details are required" },
       { status: 400 }
     );
   }
+
+  const limited = await checkQuota("create");
+  if (limited) return limited;
 
   const now = new Date().toISOString();
   const recipeId = crypto.randomUUID();
@@ -111,16 +124,14 @@ export async function POST(req: NextRequest) {
 
   const newRecipe: Recipe = {
     id: recipeId,
-    title,
-    details,
+    title: title.trim(),
+    details: details.trim(),
     thumbnailPath,
     referenceImages: referenceImages || [],
     createdAt: now,
   };
 
-  const recipes = await readAllRecipes();
-  recipes.unshift(newRecipe);
-  await writeAllRecipes(recipes);
+  await createRecipe(newRecipe);
 
   const res: CreateRecipeResponse = { recipe: newRecipe };
   return NextResponse.json(res, { status: 201 });

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Storage } from "@google-cloud/storage";
+import { bucket, imageType } from "@/lib/images";
+import { checkQuota } from "@/lib/limits";
+import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 
@@ -7,16 +9,12 @@ export const runtime = "nodejs";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB (Cloud Storageはより大きなファイルをサポート)
 
-// Cloud Storage初期化
-const storage = new Storage();
-const bucket = storage.bucket("home-items-app-714015956955-images");
-
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const file = formData.get("image") as File;
 
-    if (!file) {
+    if (!file || typeof file === "string") {
       return NextResponse.json(
         { error: "画像ファイルが必要です" },
         { status: 400 }
@@ -42,30 +40,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ユニークなファイル名を生成
-    const timestamp = Date.now();
-    const randomString = Math.random().toString(36).substring(2, 15);
-    const fileExtension = file.name.split(".").pop() || "jpg";
-    const fileName = `uploads/${timestamp}_${randomString}.${fileExtension}`;
+    const data = Buffer.from(await file.arrayBuffer());
+    if (imageType(data) !== file.type) {
+      return NextResponse.json({ error: "画像形式が一致しません" }, { status: 400 });
+    }
+    const limited = await checkQuota("upload");
+    if (limited) return limited;
 
-    // Cloud Storageにアップロード
-    const fileBuffer = await file.arrayBuffer();
-    const cloudFile = bucket.file(fileName);
-
-    await cloudFile.save(Buffer.from(fileBuffer), {
-      metadata: {
-        contentType: file.type,
-        cacheControl: "public, max-age=31536000", // 1年キャッシュ
-      },
-      public: true, // 公開設定
+    const fileName = "uploads/" + randomUUID() + "." + file.type.split("/")[1];
+    await bucket.file(fileName).save(data, {
+      metadata: { contentType: file.type, cacheControl: "private, max-age=86400" },
+      preconditionOpts: { ifGenerationMatch: 0 },
     });
-
-    // 公開URLを生成
-    const publicUrl = `https://storage.googleapis.com/${bucket.name}/${fileName}`;
 
     return NextResponse.json({
       success: true,
-      url: publicUrl,
+      url: "/api/images/" + fileName,
       filename: file.name,
       size: file.size,
       type: file.type,

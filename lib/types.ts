@@ -8,6 +8,7 @@ export type Recipe = {
 };
 
 export type CreateRecipeRequest = {
+  referenceImages?: string[];
   title: string;
   details: string;
   imageUrl?: string; // アップロードされた画像のURL

@@ -1,15 +1,15 @@
+import { checkQuota, validText } from "@/lib/limits";
 import { NextRequest, NextResponse } from "next/server";
-import { ensureStorage, readAllRecipes, updateRecipe } from "@/lib/storage";
+import { readRecipe, updateRecipe } from "@/lib/storage";
 import { tryGenerateRecipeDraft } from "@/lib/ai";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  await ensureStorage();
   const body = await req.json();
   const { recipeId, instruction } = body;
 
-  if (!recipeId || !instruction?.trim()) {
+  if (!recipeId || !validText(instruction, 2000)) {
     return NextResponse.json(
       { error: "recipeId and instruction are required" },
       { status: 400 }
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   if (recipeId === "temp") {
     // 一時的なレシピの場合は、リクエストボディから現在のレシピデータを取得
     const { currentTitle, currentDetails } = body;
-    if (!currentTitle || !currentDetails) {
+    if (!validText(currentTitle, 300) || !validText(currentDetails, 20000)) {
       return NextResponse.json(
         {
           error: "currentTitle and currentDetails are required for temp recipe",
@@ -31,13 +31,12 @@ export async function POST(req: NextRequest) {
     }
     currentRecipe = { title: currentTitle, details: currentDetails };
   } else {
-    const recipes = await readAllRecipes();
-    const recipeIndex = recipes.findIndex((r) => r.id === recipeId);
+    const recipe = await readRecipe(recipeId);
 
-    if (recipeIndex === -1) {
+    if (!recipe) {
       return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     }
-    currentRecipe = recipes[recipeIndex];
+    currentRecipe = recipe;
   }
 
   try {
@@ -58,6 +57,8 @@ export async function POST(req: NextRequest) {
 - 調理のポイントや注意点
 - 調理時間（準備時間、調理時間、合計時間）`;
 
+    const limited = await checkQuota("ai");
+    if (limited) return limited;
     const draft = await tryGenerateRecipeDraft(prompt);
 
     if (!draft) {
@@ -79,22 +80,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 既存レシピの場合は更新
-    const recipes = await readAllRecipes();
-    const recipeIndex = recipes.findIndex((r) => r.id === recipeId);
-    if (recipeIndex !== -1) {
-      const updatedRecipe = {
-        ...recipes[recipeIndex],
-        title: draft.title,
-        details: draft.details,
-      };
-      await updateRecipe(updatedRecipe);
-    } else {
-      console.error(`Recipe with id ${recipeId} not found for update`);
-      return NextResponse.json(
-        { error: "Recipe not found for update" },
-        { status: 404 }
-      );
-    }
+    await updateRecipe(recipeId, { title: draft.title, details: draft.details });
 
     return NextResponse.json(
       {

@@ -1,34 +1,37 @@
+import { isUpload } from "@/lib/images";
 import { NextRequest, NextResponse } from "next/server";
-import { ensureStorage, readAllRecipes, updateRecipe } from "@/lib/storage";
+import { readRecipe, updateRecipe } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { imageUrl, imageUrls } = await req.json();
-    const recipeId = params.id;
+    const recipeId = (await params).id;
 
     // 単一画像または複数画像のどちらかが必要
-    if (!imageUrl && !imageUrls) {
+    if (imageUrls != null ? (!Array.isArray(imageUrls) || !imageUrls.length ||
+        imageUrls.length > 10 || !imageUrls.every(isUpload)) : !isUpload(imageUrl)) {
       return NextResponse.json(
         { error: "Image URL(s) is required" },
         { status: 400 }
       );
     }
 
-    await ensureStorage();
-    const recipes = await readAllRecipes();
-    const recipeIndex = recipes.findIndex((r) => r.id === recipeId);
+    const recipe = await readRecipe(recipeId);
 
-    if (recipeIndex === -1) {
+    if (!recipe) {
       return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     }
 
-    const recipe = recipes[recipeIndex];
     const currentImages = recipe.referenceImages || [];
+
+    if (currentImages.length + (imageUrls?.length ?? 1) > 10) {
+      return NextResponse.json({ error: "参考画像は最大10枚です" }, { status: 400 });
+    }
 
     // 複数画像の場合は一括処理
     if (imageUrls && Array.isArray(imageUrls)) {
@@ -50,7 +53,7 @@ export async function POST(
       console.log(
         `[Reference Images] Updated recipe referenceImages count: ${updatedRecipe.referenceImages.length}`
       );
-      await updateRecipe(updatedRecipe);
+      await updateRecipe(recipeId, { referenceImages: updatedRecipe.referenceImages });
 
       return NextResponse.json({
         recipe: updatedRecipe,
@@ -71,7 +74,7 @@ export async function POST(
       referenceImages: [...currentImages, imageUrl],
     };
 
-    await updateRecipe(updatedRecipe);
+    await updateRecipe(recipeId, { referenceImages: updatedRecipe.referenceImages });
 
     return NextResponse.json({
       recipe: updatedRecipe,
@@ -88,28 +91,25 @@ export async function POST(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { imageIndex } = await req.json();
-    const recipeId = params.id;
+    const recipeId = (await params).id;
 
-    if (typeof imageIndex !== "number" || imageIndex < 0) {
+    if (!Number.isInteger(imageIndex) || imageIndex < 0) {
       return NextResponse.json(
         { error: "Valid image index is required" },
         { status: 400 }
       );
     }
 
-    await ensureStorage();
-    const recipes = await readAllRecipes();
-    const recipeIndex = recipes.findIndex((r) => r.id === recipeId);
+    const recipe = await readRecipe(recipeId);
 
-    if (recipeIndex === -1) {
+    if (!recipe) {
       return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     }
 
-    const recipe = recipes[recipeIndex];
     const currentImages = recipe.referenceImages || [];
 
     if (imageIndex >= currentImages.length) {
@@ -127,7 +127,7 @@ export async function DELETE(
       referenceImages: updatedImages,
     };
 
-    await updateRecipe(updatedRecipe);
+    await updateRecipe(recipeId, { referenceImages: updatedRecipe.referenceImages });
 
     return NextResponse.json({
       recipe: updatedRecipe,

@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint app components lib",
     "typecheck": "tsc --noEmit"
   },
   "repository": {
@@ -17,7 +17,6 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
   "bugs": {
     "url": "https://github.com/AraiShg17/menu-items/issues"
   },
@@ -25,17 +24,17 @@
   "dependencies": {
     "@google-cloud/storage": "^7.17.1",
     "firebase-admin": "^13.5.0",
-    "next": "14.2.32",
+    "next": "16.5.3",
     "openai": "^6.49.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "24.3.1",
-    "@types/react": "^18.3.24",
-    "@types/react-dom": "^18.3.7",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^14.2.32",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
     "typescript": "^5.9.2"
   }
 }

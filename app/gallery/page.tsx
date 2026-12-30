@@ -18,7 +18,6 @@ export default function GalleryPage() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    setLoading(true);
     fetch("/api/recipes")
       .then((r) => r.json())
       .then((data) => setRecipes(data.recipes || []))

@@ -28,7 +28,10 @@ export default function ChatRecipePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: finalPrompt, action: "propose" }),
       });
-      if (!res.ok) throw new Error("生成に失敗しました");
+      if (!res.ok) {
+        const failure = await res.json().catch(() => null);
+        throw new Error(failure?.error || "生成に失敗しました");
+      }
       const data = await res.json();
       setDishes(data?.dishes || []);
     } catch (e: any) {
@@ -75,7 +78,10 @@ export default function ChatRecipePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, action: "draft", dish }),
       });
-      if (!res.ok) throw new Error("詳細生成に失敗しました");
+      if (!res.ok) {
+        const failure = await res.json().catch(() => null);
+        throw new Error(failure?.error || "詳細生成に失敗しました");
+      }
       const data = await res.json();
       setTitle(data?.draft?.title || "");
       setDetails(data?.draft?.details || "");
@@ -134,7 +140,10 @@ export default function ChatRecipePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, details }),
       });
-      if (!res.ok) throw new Error("保存に失敗しました");
+      if (!res.ok) {
+        const failure = await res.json().catch(() => null);
+        throw new Error(failure?.error || "保存に失敗しました");
+      }
       setMsg("保存しました！ギャラリーで確認できます。");
     } catch (e: any) {
       setMsg(e?.message || "エラー");

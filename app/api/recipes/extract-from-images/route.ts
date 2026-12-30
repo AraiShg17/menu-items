@@ -1,3 +1,5 @@
+import { checkQuota } from "@/lib/limits";
+import { imageType } from "@/lib/images";
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 
@@ -6,7 +8,7 @@ export const runtime = "nodejs";
 function getClient(): OpenAI | null {
   const apiKey = process.env.OPEN_AI_API_KEY;
   if (!apiKey) return null;
-  return new OpenAI({ apiKey });
+  return new OpenAI({ apiKey, maxRetries: 0 });
 }
 
 export async function POST(req: NextRequest) {
@@ -20,6 +22,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (images.length > 5 || images.some((image: unknown) =>
+        typeof image !== "string" || !/^data:image\/(jpeg|png|webp|gif);base64,[a-zA-Z0-9+/]+=*$/.test(image) ||
+        imageType(Buffer.from(image.split(",")[1], "base64")) !== image.split(";")[0].slice(5)) ||
+        images.join("").length > 16 * 1024 * 1024) {
+      return NextResponse.json({ error: "JPEG・PNG・WebP・GIFを5枚、合計12MBまで選択できます。" }, { status: 400 });
+    }
+
     const client = getClient();
     if (!client) {
       return NextResponse.json(
@@ -28,16 +37,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    console.log(`[Image Extract] Processing ${images.length} images`);
-
-    // 画像をbase64形式に変換（既にbase64の場合はそのまま使用）
-    const imageContents = images.map((image: string) => {
-      // data:image/jpeg;base64, の形式でない場合は追加
-      if (image.startsWith("data:")) {
-        return image;
-      }
-      return `data:image/jpeg;base64,${image}`;
-    });
+    const limited = await checkQuota("images", images.length);
+    if (limited) return limited;
+    const imageContents: string[] = images;
 
     const systemPrompt = `あなたは料理写真の専門家です。提供された料理の画像を分析して、詳細なレシピを作成してください。
 

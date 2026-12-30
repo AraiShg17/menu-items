@@ -1,11 +1,6 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = {
+module.exports = {
   output: "standalone",
-  experimental: {
-    outputFileTracingRoot: undefined,
-  },
+  poweredByHeader: false,
+  images: { unoptimized: true },
 };
-
-module.exports = nextConfig;
-
-

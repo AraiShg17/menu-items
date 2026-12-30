@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback } from "react";
 import Toast from "./Toast";
 
 interface ToastMessage {
@@ -12,6 +12,8 @@ interface ToastMessage {
 interface ToastContainerProps {
   children: React.ReactNode;
 }
+
+const ToastContext = createContext<(message: string, type: "success" | "error") => void>(() => {});
 
 export function ToastProvider({ children }: ToastContainerProps) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -28,13 +30,8 @@ export function ToastProvider({ children }: ToastContainerProps) {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  // グローバルにアクセスできるようにする
-  if (typeof window !== "undefined") {
-    (window as any).showToast = showToast;
-  }
-
   return (
-    <>
+    <ToastContext.Provider value={showToast}>
       {children}
       {toasts.map((toast) => (
         <Toast
@@ -44,21 +41,10 @@ export function ToastProvider({ children }: ToastContainerProps) {
           onClose={() => removeToast(toast.id)}
         />
       ))}
-    </>
+    </ToastContext.Provider>
   );
 }
 
 export function useToast() {
-  const showToast = useCallback(
-    (message: string, type: "success" | "error") => {
-      if (typeof window !== "undefined" && (window as any).showToast) {
-        (window as any).showToast(message, type);
-      }
-    },
-    []
-  );
-
-  return { showToast };
+  return { showToast: useContext(ToastContext) };
 }
-
-

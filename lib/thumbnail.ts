@@ -33,7 +33,7 @@ function generateSvgContent(title: string, details: string): string {
   const textElements = lines
     .map((line, index) => {
       const y = 50 + (index - (lines.length - 1) / 2) * 15; // 行間を調整
-      return `<text x="50%" y="${y}%" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, Noto Sans" font-size="${fontSize}" font-weight="700" fill="rgba(255,255,255,0.95)">${line}</text>`;
+      return `<text x="50%" y="${y}%" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, Noto Sans" font-size="${fontSize}" font-weight="700" fill="rgba(255,255,255,0.95)">${line.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</text>`;
     })
     .join("\n  ");
 

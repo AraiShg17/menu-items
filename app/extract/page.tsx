@@ -132,7 +132,7 @@ export default function ExtractRecipePage() {
       });
 
       if (!res.ok) {
-        throw new Error("レシピの保存に失敗しました");
+        throw new Error((await res.json().catch(() => null))?.error || "レシピの保存に失敗しました");
       }
 
       showToast("レシピを保存しました！", "success");

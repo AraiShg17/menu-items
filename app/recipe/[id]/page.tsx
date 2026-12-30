@@ -43,35 +43,34 @@ export default function RecipeDetailPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (recipeId) {
-      fetchRecipe();
+    if (!recipeId) return;
+    let active = true;
+    async function fetchRecipe() {
+      try {
+        const res = await fetch("/api/recipes?id=" + encodeURIComponent(recipeId));
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        const data = await res.json();
+        if (!active) return;
+        const foundRecipe = data.recipe;
+        if (foundRecipe) {
+          setRecipe(foundRecipe);
+          setReferenceImages(foundRecipe.referenceImages || []);
+        } else {
+          setMessage({ type: "error", text: "レシピが見つかりません" });
+        }
+      } catch (error) {
+        if (!active) return;
+        console.error("Recipe fetch error:", error);
+        setMessage({ type: "error", text: "レシピの取得に失敗しました" });
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+    fetchRecipe();
+    return () => { active = false; };
   }, [recipeId]);
-
-  async function fetchRecipe() {
-    try {
-      const res = await fetch("/api/recipes");
-      if (!res.ok) {
-        throw new Error(`HTTP error! status: ${res.status}`);
-      }
-      const data = await res.json();
-      if (!data.recipes || !Array.isArray(data.recipes)) {
-        throw new Error("Invalid data format");
-      }
-      const foundRecipe = data.recipes.find((r: Recipe) => r.id === recipeId);
-      if (foundRecipe) {
-        setRecipe(foundRecipe);
-        setReferenceImages(foundRecipe.referenceImages || []);
-      } else {
-        setMessage({ type: "error", text: "レシピが見つかりません" });
-      }
-    } catch (error) {
-      console.error("Recipe fetch error:", error);
-      setMessage({ type: "error", text: "レシピの取得に失敗しました" });
-    } finally {
-      setLoading(false);
-    }
-  }
 
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

@@ -1,3 +1,4 @@
+import { checkQuota, validText } from "@/lib/limits";
 import { NextRequest, NextResponse } from "next/server";
 import { tryGenerateRecipeDraft, tryProposeDishTitles } from "@/lib/ai";
 import { generateThumbnailSvg } from "@/lib/thumbnail";
@@ -11,20 +12,12 @@ export async function POST(req: NextRequest) {
     dish?: string;
   };
 
-  console.log(
-    `[chat] Request: prompt="${prompt}", action="${action}", dish="${dish}"`
-  );
-
-  // actionが"draft"でdishが指定されている場合は、dishをpromptとして使用
-  const effectivePrompt =
-    action === "draft" && dish && dish.trim() ? dish.trim() : prompt;
-
-  if (!effectivePrompt || !effectivePrompt.trim()) {
-    console.log(
-      `[chat] Error: prompt is required but got: prompt="${prompt}", dish="${dish}"`
-    );
-    return NextResponse.json({ error: "prompt is required" }, { status: 400 });
+  const effectivePrompt = action === "draft" && dish ? dish : prompt;
+  if (!validText(effectivePrompt, 2000) || (dish && !validText(dish, 2000))) {
+    return NextResponse.json({ error: "2000文字以内で入力してください" }, { status: 400 });
   }
+  const limited = await checkQuota("ai");
+  if (limited) return limited;
   const hasKey = Boolean(process.env.OPEN_AI_API_KEY);
   if (action === "propose") {
     const dishes = await tryProposeDishTitles(effectivePrompt);
@@ -41,20 +34,15 @@ export async function POST(req: NextRequest) {
     });
   }
   const target = dish && dish.trim() ? `${dish} のレシピ` : effectivePrompt;
-  console.log(`[chat] Generating draft for target: "${target}"`);
 
   try {
     const draft = await tryGenerateRecipeDraft(target);
     if (!draft) {
-      console.log(
-        `[chat] Error: failed to generate draft for target: "${target}"`
-      );
       return NextResponse.json(
         { error: "failed to generate" },
         { status: 500 }
       );
     }
-    console.log(`[chat] Successfully generated draft: title="${draft.title}"`);
     return NextResponse.json({ draft, source: hasKey ? "openai" : "fallback" });
   } catch (error) {
     console.error(`[chat] Error generating draft:`, error);
