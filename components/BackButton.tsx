@@ -11,9 +11,18 @@ export default function BackButton({ children }: BackButtonProps) {
   const handleBack = () => {
     const pathname = window.location.pathname;
 
-    // 第3階層（/recipe/[id]）の場合、親の第2階層（/gallery）へ
+    // 一覧から開いたときは検索条件とスクロール位置を保存した履歴へ戻る
     if (pathname.startsWith("/recipe/")) {
-      router.push("/gallery");
+      const previous = document.referrer ? new URL(document.referrer) : null;
+      if (
+        previous?.origin === window.location.origin &&
+        previous.pathname === "/gallery" &&
+        window.history.length > 1
+      ) {
+        router.back();
+      } else {
+        router.push("/gallery");
+      }
     }
     // 第2階層（/chat, /gallery, /new, /extract）の場合、ルートへ
     else if (["/chat", "/gallery", "/new", "/extract"].includes(pathname)) {

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import BackButton from "../../components/BackButton";
 import styles from "./page.module.css";
 
@@ -18,12 +18,31 @@ export default function GalleryPage() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
+    const saved = window.history.state?.gallery;
     fetch("/api/recipes")
       .then((r) => r.json())
-      .then((data) => setRecipes(data.recipes || []))
+      .then((data) => {
+        if (saved) setQuery(saved.query);
+        setRecipes(data.recipes || []);
+      })
       .catch(() => setRecipes([]))
       .finally(() => setLoading(false));
   }, []);
+
+  useLayoutEffect(() => {
+    // 読み込み中はページの高さが足りないため、カードの描画後に復元する
+    const saved = window.history.state?.gallery;
+    if (!loading && saved) {
+      window.scrollTo({ top: saved.scrollY, behavior: "instant" });
+    }
+  }, [loading]);
+
+  function savePosition() {
+    window.history.replaceState(
+      { ...window.history.state, gallery: { query, scrollY: window.scrollY } },
+      ""
+    );
+  }
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
@@ -69,7 +88,12 @@ export default function GalleryPage() {
               </div>
             ) : (
               filtered.map((r) => (
-                <a href={`/recipe/${r.id}`} className={styles.card} key={r.id}>
+                <a
+                  href={`/recipe/${r.id}`}
+                  className={styles.card}
+                  key={r.id}
+                  onClick={savePosition}
+                >
                   <div className={styles.imageContainer}>
                     <img
                       className={styles.thumb}
