@@ -123,8 +123,6 @@ export default function RecipeDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: recipeId,
-          title: recipe?.title,
-          details: recipe?.details,
           imageUrl: uploadResult.url,
         }),
       });
@@ -212,7 +210,7 @@ export default function RecipeDetailPage() {
   }
 
   async function handleManualSave() {
-    if (!recipe) return;
+    if (!recipe || manualSaving) return;
     if (!manualTitle.trim() || !manualDetails.trim()) {
       setMessage({ type: "error", text: "タイトルと詳細は必須です" });
       return;
@@ -227,8 +225,9 @@ export default function RecipeDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: recipeId,
-          title: manualTitle.trim(),
-          details: manualDetails.trim(),
+          original: { title: recipe.title, details: recipe.details },
+          title: manualTitle,
+          details: manualDetails,
         }),
       });
 
@@ -240,11 +239,16 @@ export default function RecipeDetailPage() {
       const data = await res.json();
       setRecipe(data.recipe);
       setIsManualEditing(false);
-      setMessage({ type: "success", text: "手動編集を保存しました！" });
-    } catch (error: any) {
+      setMessage({
+        type: "success",
+        text: data.notice ?? (data.corrected
+          ? `保存しました。AIが書き換え漏れを${data.corrected}か所直しました。`
+          : "手動編集を保存しました。"),
+      });
+    } catch (error: unknown) {
       setMessage({
         type: "error",
-        text: error?.message || "エラーが発生しました",
+        text: error instanceof Error ? error.message : "保存に失敗しました。",
       });
     } finally {
       setManualSaving(false);
@@ -331,7 +335,7 @@ export default function RecipeDetailPage() {
             <button
               className={styles.deleteBtn}
               onClick={handleDelete}
-              disabled={deleting}
+              disabled={deleting || manualSaving}
             >
               {deleting ? "削除中..." : "削除"}
             </button>
@@ -341,6 +345,8 @@ export default function RecipeDetailPage() {
             {isManualEditing ? (
               <input
                 className={styles.manualTitleInput}
+                aria-label="レシピのタイトル"
+                readOnly={manualSaving}
                 value={manualTitle}
                 onChange={(e) => setManualTitle(e.target.value)}
                 placeholder="レシピタイトル"
@@ -358,43 +364,47 @@ export default function RecipeDetailPage() {
                 backgroundImage: `linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 1) 200px), url(${recipe.thumbnailPath})`,
               }}
             >
-              <div className={styles.imageUpload}>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                  className={styles.fileInput}
-                  id="image-upload"
-                />
-                <label htmlFor="image-upload" className={styles.fileLabel}>
-                  📷 画像を変更
-                </label>
-                {imagePreview && (
-                  <div className={styles.imagePreview}>
-                    <img src={imagePreview} alt="プレビュー" />
-                    <button
-                      type="button"
-                      onClick={removeImage}
-                      className={styles.removeImage}
-                    >
-                      ×
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleImageUpload}
-                      className={styles.uploadBtn}
-                      disabled={uploading}
-                    >
-                      {uploading ? "アップロード中..." : "画像を更新"}
-                    </button>
-                  </div>
-                )}
-              </div>
+              {!isManualEditing && (
+                <div className={styles.imageUpload}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageChange}
+                    className={styles.fileInput}
+                    id="image-upload"
+                  />
+                  <label htmlFor="image-upload" className={styles.fileLabel}>
+                    📷 画像を変更
+                  </label>
+                  {imagePreview && (
+                    <div className={styles.imagePreview}>
+                      <img src={imagePreview} alt="プレビュー" />
+                      <button
+                        type="button"
+                        onClick={removeImage}
+                        className={styles.removeImage}
+                      >
+                        ×
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleImageUpload}
+                        className={styles.uploadBtn}
+                        disabled={uploading}
+                      >
+                        {uploading ? "アップロード中..." : "画像を更新"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className={styles.details}>
                 {isManualEditing ? (
                   <textarea
                     className={styles.manualDetailsInput}
+                    aria-label="レシピの詳細"
+                    readOnly={manualSaving}
                     value={manualDetails}
                     onChange={(e) => setManualDetails(e.target.value)}
                     rows={16}
@@ -407,17 +417,26 @@ export default function RecipeDetailPage() {
 
               <div className={styles.manualEditSection}>
                 {!isManualEditing ? (
-                  <button className={styles.editBtn} onClick={startManualEdit}>
+                  <button
+                    className={styles.editBtn}
+                    onClick={startManualEdit}
+                    disabled={submitting || uploading || deleting}
+                  >
                     手動で編集する
                   </button>
                 ) : (
                   <div className={styles.manualEditActions}>
+                    <p className={styles.manualHint} role="status">
+                      {manualSaving
+                        ? "変更した内容がほかの箇所にもあるか確認しています。"
+                        : "保存時に、変更した料理名や分量などの書き換え漏れだけをAIが直します。"}
+                    </p>
                     <button
                       className={styles.saveBtn}
                       onClick={handleManualSave}
                       disabled={manualSaving}
                     >
-                      {manualSaving ? "保存中..." : "手動編集を保存"}
+                      {manualSaving ? "変更箇所を確認中…" : "手動編集を保存"}
                     </button>
                     <button
                       className={styles.cancelBtn}
@@ -430,33 +449,36 @@ export default function RecipeDetailPage() {
                 )}
               </div>
 
-              <div className={styles.editSection}>
-                <textarea
-                  className={styles.instructionInput}
-                  value={instruction}
-                  onChange={(e) => setInstruction(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      if (!submitting && instruction.trim()) {
-                        handleEdit();
+              {!isManualEditing && (
+                <div className={styles.editSection}>
+                  <textarea
+                    className={styles.instructionInput}
+                    value={instruction}
+                    onChange={(e) => setInstruction(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault();
+                        if (!submitting && instruction.trim()) {
+                          handleEdit();
+                        }
                       }
-                    }
-                  }}
-                  placeholder="AIでレシピを修正 - 自然言語で修正指示を入力してください（例: もっと辛くして、野菜を増やしてください）"
-                  rows={3}
-                />
-                <button
-                  className={styles.submitBtn}
-                  onClick={handleEdit}
-                  disabled={submitting || !instruction.trim()}
-                >
-                  {submitting ? "修正中..." : "AIで修正する"}
-                </button>
-              </div>
+                    }}
+                    placeholder="AIでレシピを修正 - 自然言語で修正指示を入力してください（例: もっと辛くして、野菜を増やしてください）"
+                    rows={3}
+                  />
+                  <button
+                    className={styles.submitBtn}
+                    onClick={handleEdit}
+                    disabled={submitting || !instruction.trim()}
+                  >
+                    {submitting ? "修正中..." : "AIで修正する"}
+                  </button>
+                </div>
+              )}
 
               {message && (
                 <div
+                  role={message.type === "error" ? "alert" : "status"}
                   className={
                     message.type === "error" ? styles.error : styles.success
                   }

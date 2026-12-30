@@ -42,6 +42,26 @@ export async function updateRecipe(id: string, changes: Partial<Omit<Recipe, "id
   await recipes.doc(id).update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
 }
 
+// AIの応答待ちに別の人が編集した本文を上書きしない。画像の変更はそのまま残す。
+export async function saveManualEdit(
+  original: Recipe,
+  changes: Pick<Recipe, "title" | "details"> & { thumbnailPath?: string }
+) {
+  const ref = recipes.doc(original.id);
+  return db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) return null;
+    const current = toRecipe(snapshot as QueryDocumentSnapshot);
+    if (current.title !== original.title || current.details !== original.details) {
+      return null;
+    }
+    const patch = { ...changes };
+    if (current.thumbnailPath !== original.thumbnailPath) delete patch.thumbnailPath;
+    tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
+    return { ...current, ...patch };
+  });
+}
+
 export async function deleteRecipe(id: string) {
   await recipes.doc(id).delete();
 }

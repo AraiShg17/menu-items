@@ -1,3 +1,5 @@
+import { selectLinkedEdits } from "@/lib/ai";
+import { applySelections, findCandidates } from "@/lib/manual-edit";
 import { checkQuota, validText } from "@/lib/limits";
 import { isUpload } from "@/lib/images";
 import { NextRequest, NextResponse } from "next/server";
@@ -13,6 +15,7 @@ import {
   createRecipe,
   deleteRecipe,
   updateRecipe,
+  saveManualEdit,
 } from "@/lib/storage";
 import { generateThumbnailSvg } from "@/lib/thumbnail";
 
@@ -31,42 +34,83 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(res, { status: 200 });
 }
 
-export async function PUT(req: NextRequest) {
-  const body = await req.json();
-  const { id, title, details, imageUrl } = body;
+async function alignManualEdit(
+  recipe: Recipe,
+  edited: Pick<Recipe, "title" | "details">
+): Promise<Pick<Recipe, "title" | "details"> & { count: number; notice?: string }> {
+  try {
+    const candidates = findCandidates(recipe, edited);
+    if (!candidates.length) return { ...edited, count: 0 };
+    const limited = await checkQuota("ai");
+    if (limited) {
+      return { ...edited, count: 0, notice: "本日のAI利用上限に達したため、入力内容のみ保存しました。" };
+    }
+    const ids = await selectLinkedEdits(edited.title, candidates);
+    return applySelections(edited, candidates, ids);
+  } catch {
+    return { ...edited, count: 0, notice: "AIで確認できなかったため、入力内容のみ保存しました。" };
+  }
+}
 
-  if (!id || !validText(title, 300) || !validText(details, 20000) || (imageUrl && !isUpload(imageUrl))) {
+export async function PUT(req: NextRequest) {
+  const { id, title, details, imageUrl, original } = await req.json();
+
+  const hasText = title !== undefined || details !== undefined;
+  const validRecipe = validText(title, 300) && validText(details, 20000);
+  if (
+    !id ||
+    (imageUrl && !isUpload(imageUrl)) ||
+    (hasText ? !validRecipe : !imageUrl)
+  ) {
     return NextResponse.json(
-      { error: "id, title and details are required" },
+      { error: "タイトルと詳細を確認してください" },
       { status: 400 }
     );
   }
 
   const recipe = await readRecipe(id);
-
-    if (!recipe) {
+  if (!recipe) {
     return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
   }
 
-  // レシピを更新
-  const updatedRecipe = {
-    ...recipe,
-    title: title.trim(),
-    details: details.trim(),
-  };
-
-  // 画像URLが提供されている場合は更新
-  if (imageUrl) {
-    updatedRecipe.thumbnailPath = imageUrl;
+  const sameText = recipe.title === title && recipe.details === details;
+  if (imageUrl && (!hasText || sameText)) {
+    await updateRecipe(id, { thumbnailPath: imageUrl });
+    return NextResponse.json({ recipe: { ...recipe, thumbnailPath: imageUrl } });
   }
 
-  await updateRecipe(id, {
-    title: updatedRecipe.title,
-    details: updatedRecipe.details,
-    ...(imageUrl ? { thumbnailPath: imageUrl } : {}),
-  });
+  const conflict = () => NextResponse.json(
+    { error: "ほかの画面でレシピが更新されました。入力内容を控えてから再読み込みしてください。" },
+    { status: 409 }
+  );
+  if (original && (original.title !== recipe.title || original.details !== recipe.details)) {
+    return conflict();
+  }
+  if (sameText) {
+    return NextResponse.json({ recipe, corrected: 0 });
+  }
 
-  return NextResponse.json({ recipe: updatedRecipe }, { status: 200 });
+  const result = await alignManualEdit(recipe, { title, details });
+  const changes: { title: string; details: string; thumbnailPath?: string } = {
+    title: result.title,
+    details: result.details,
+  };
+  if (imageUrl) {
+    changes.thumbnailPath = imageUrl;
+  } else if (
+    recipe.title !== result.title &&
+    recipe.thumbnailPath.startsWith("data:image/svg+xml;base64,")
+  ) {
+    changes.thumbnailPath = generateThumbnailSvg(result.title, result.details).svgDataUrl;
+  }
+  const saved = await saveManualEdit(recipe, changes);
+  if (!saved) return conflict();
+
+  return NextResponse.json({
+    recipe: saved,
+    corrected: result.count,
+    notice: result.notice,
+  });
 }
 
 export async function DELETE(req: NextRequest) {

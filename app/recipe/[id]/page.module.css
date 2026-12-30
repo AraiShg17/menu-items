@@ -141,6 +141,17 @@
   flex-wrap: wrap;
 }
 
+.manualHint {
+  flex-basis: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.manualEditActions button {
+  min-block-size: 2.75rem;
+}
+
 .editBtn,
 .saveBtn,
 .cancelBtn {

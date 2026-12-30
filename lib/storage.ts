@@ -1,1 +1,8 @@
-export { readAllRecipes, readRecipe, createRecipe, updateRecipe, deleteRecipe } from "./firestore-storage";
+export {
+  readAllRecipes,
+  readRecipe,
+  createRecipe,
+  updateRecipe,
+  saveManualEdit,
+  deleteRecipe,
+} from "./firestore-storage";
