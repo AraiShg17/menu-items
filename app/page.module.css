@@ -24,7 +24,7 @@
 }
 
 .inner {
-  inline-size: min(100%, 66rem);
+  inline-size: min(100%, 30rem);
   min-inline-size: 0;
   margin-inline: auto;
 }
@@ -34,7 +34,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--spacing-sm);
-  font-size: 1.375rem;
+  font-size: 1.125rem;
   font-weight: 800;
   letter-spacing: 0.04em;
 }
@@ -48,28 +48,26 @@
 
 .intro {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: var(--spacing-md);
-  margin-block: clamp(4rem, 10svh, 7.5rem);
+  justify-items: center;
+  gap: var(--spacing-lg);
+  margin-block: clamp(1.5rem, 4svh, 2.5rem) var(--spacing-xl);
 }
 
 .stew {
-  grid-column: 2;
-  grid-row: 1;
-  inline-size: 100%;
+  inline-size: min(100%, 23rem);
   block-size: auto;
 }
 
 .prompt {
   display: grid;
-  justify-items: start;
-  gap: clamp(var(--spacing-xl), 4vw, var(--spacing-2xl));
-  padding-inline-start: var(--spacing-md);
+  inline-size: 100%;
+  justify-items: center;
+  gap: var(--spacing-lg);
 }
 
 .title {
-  font-size: clamp(2rem, 4.15vw, 3.125rem);
+  font-size: clamp(1.75rem, 8vw, 2.25rem);
+  text-align: center;
   font-weight: 800;
   line-height: 1.45;
   letter-spacing: 0.035em;
@@ -120,9 +118,10 @@
 .suggest {
   justify-content: center;
   gap: 0.75rem;
-  min-block-size: 3.75rem;
-  padding: 0.875rem var(--spacing-lg);
-  font-size: 1.125rem;
+  inline-size: 100%;
+  min-block-size: 3.5rem;
+  padding: 0.875rem var(--spacing-md);
+  font-size: 1.0625rem;
   color: var(--_on-accent);
   background-color: var(--_accent);
   border-radius: 2rem;
@@ -152,26 +151,22 @@
 }
 
 .menu {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-block: 1px solid var(--_rule);
 }
 
 .item {
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--spacing-md);
-  padding: var(--spacing-xl) var(--spacing-md);
-  font-size: 1.25rem;
+  gap: min(var(--spacing-md), 4vw);
+  padding: var(--spacing-md) var(--spacing-sm);
+  font-size: 1.0625rem;
   color: inherit;
   letter-spacing: 0.025em;
 
   & + & {
-    border-inline-start: 1px solid var(--_rule);
+    border-block-start: 1px solid var(--_rule);
   }
 
   & .arrow {
-    display: none;
+    margin-inline-start: auto;
     color: var(--_accent);
   }
 
@@ -188,80 +183,13 @@
 }
 
 .illustration {
-  inline-size: min(100%, 8rem);
-  block-size: 6rem;
+  flex: none;
+  inline-size: min(18vw, 5rem);
+  block-size: min(14vw, 4rem);
   object-fit: contain;
 }
 
-@media (width < 50rem) {
-  .inner {
-    max-inline-size: 30rem;
-  }
-
-  .brand {
-    font-size: 1.125rem;
-  }
-
-  .intro {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--spacing-lg);
-    margin-block: clamp(1.5rem, 4svh, 2.5rem) var(--spacing-xl);
-  }
-
-  .stew {
-    grid-column: 1;
-    inline-size: min(100%, 23rem);
-    justify-self: center;
-  }
-
-  .prompt {
-    gap: var(--spacing-lg);
-    justify-items: center;
-    padding: 0;
-  }
-
-  .title {
-    font-size: clamp(1.75rem, 8vw, 2.25rem);
-    text-align: center;
-  }
-
-  .suggest {
-    inline-size: 100%;
-    min-block-size: 3.5rem;
-    padding-inline: var(--spacing-md);
-    font-size: 1.0625rem;
-  }
-
-  .menu {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .item {
-    flex-direction: row;
-    justify-content: start;
-    gap: min(var(--spacing-md), 4vw);
-    padding: var(--spacing-md) var(--spacing-sm);
-    font-size: 1.0625rem;
-
-    & + & {
-      border-inline-start: 0;
-      border-block-start: 1px solid var(--_rule);
-    }
-
-    & .arrow {
-      display: block;
-      margin-inline-start: auto;
-    }
-  }
-
-  .illustration {
-    flex: none;
-    inline-size: min(18vw, 5rem);
-    block-size: min(14vw, 4rem);
-  }
-}
-
-@media (width < 50rem) and (height < 44rem) {
+@media (height < 44rem) {
   .home {
     padding-block: var(--spacing-md);
   }
